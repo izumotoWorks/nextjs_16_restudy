@@ -1,36 +1,88 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Next.js v16 OAuth2 Login Sample (Local Keycloak)
 
-## Getting Started
+このプロジェクトは、Next.js v16 と Auth.js (v5) を使用し、Docker 上で動作する Keycloak を認証プロバイダーとして利用した OAuth2 ログインのサンプル実装です。
 
-First, run the development server:
+## 1. 概要
+外部サービス（Google, GitHub等）に依存せず、ローカル環境のみで完結する認証基盤を構築し、Next.js におけるセッション管理とルート保護の実装パターンを提供します。
 
+### 主な機能
+- **認証**: Keycloak を利用した OAuth2 Authorization Code Flow
+- **認可**: ミドルウェアによるパブリック・保護ルートの切り分け
+- **ユーザー情報**: セッション経由でのプロフィール取得と表示
+
+## 2. 開発環境・スタック
+- **Frontend**: Next.js v16 (App Router / TypeScript)
+- **Authentication**: Auth.js (v5 / next-auth@beta)
+- **Auth Provider**: Keycloak 23.0.0 (Docker)
+- **Database**: PostgreSQL 15 (Keycloak 永続化用)
+- **Package Manager**: pnpm
+
+## 3. 前提条件
+- Docker および Docker Compose がインストールされていること
+- Node.js 環境が整っていること
+
+## 4. クイックスタート
+
+### ステップ 1: リポジトリのクローン
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+git clone -b auth/oauth2 https://github.com/izumotoWorks/nextjs_16_restudy.git
+cd nextjs_16_restudy
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### ステップ 2: 依存関係のインストール
+```bash
+pnpm install
+```
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### ステップ 3: 認証サーバーの起動 (Docker)
+```bash
+docker compose up -d
+```
+起動後、`http://localhost:8080` で Keycloak が立ち上がります。
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+### ステップ 4: Keycloak の設定
+1. **管理画面ログイン**: [http://localhost:8080](http://localhost:8080) にアクセス (User: `admin` / Pass: `admin`)
+2. **Realm の作成**: `Create Realm` から名前を `myrealm` にして作成。
+3. **Client の作成**:
+   - `Clients` -> `Create client`
+   - Client ID: `nextjs-app`
+   - Client authentication: `On`
+   - Valid redirect URIs: `http://localhost:3000/api/auth/callback/keycloak`
+   - 保存後、`Credentials` タブから `Client secret` をコピー。
+4. **User の作成**:
+   - `Users` -> `Add user`
+   - Username: `testuser`
+   - `Credentials` タブからパスワードを設定 (`Temporary` を `Off` に設定推奨)。
 
-## Learn More
+### ステップ 5: 環境変数の設定
+`.env.local` ファイルを作成し、以下を設定します。
 
-To learn more about Next.js, take a look at the following resources:
+```env
+AUTH_SECRET=適当な長い文字列（例: openssl rand -base64 32）
+AUTH_KEYCLOAK_ID=nextjs-app
+AUTH_KEYCLOAK_SECRET=コピーしたシークレット
+AUTH_KEYCLOAK_ISSUER=http://localhost:8080/realms/myrealm
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+### ステップ 6: 実行
+```bash
+pnpm run dev
+```
+[http://localhost:3000](http://localhost:3000) にアクセスし、「Sign In」からログインできるか確認してください。
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## 5. 動作確認とトラブルシューティング
 
-## Deploy on Vercel
+### 正常な動作
+- ログイン前: 「OAuth2 Login Sample」と表示。
+- ログイン後: 「Welcome back, [ユーザー名]!」と表示。
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+### ログインに失敗する場合
+- **Docker 状態確認**: `docker compose ps` でコンテナが稼働しているか確認。
+- **URL の不一致**: Keycloak の `Valid redirect URIs` と実際の URL が完全に一致しているか確認。
+- **シークレット**: `.env.local` の `AUTH_KEYCLOAK_SECRET` が正しいか再度コピー。
+- **Issuer**: `AUTH_KEYCLOAK_ISSUER` の Realm 名（`myrealm`）が正しいか。
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## 6. 非機能要件
+- **ローカル完結**: 外部 API やインターネット接続に依存せず検証可能。
+- **再現性**: Docker Compose により環境構築が自動化。
+- **拡張性**: 他の OAuth2 プロバイダーへの差し替えが容易な構成。
